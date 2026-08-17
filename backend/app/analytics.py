@@ -3,10 +3,31 @@ executed trades count toward win-rate/R stats by default; forward tests are
 excluded from performance numbers but included in pattern-recognition
 breakdowns where useful (they still carry Rules Followed / confluence data).
 """
+import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 EXECUTED_TYPES = ("Live",)
+
+STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "if", "so", "to", "of", "in", "on",
+    "at", "for", "with", "about", "against", "into", "through", "during",
+    "before", "after", "above", "below", "from", "up", "down", "out", "off",
+    "over", "under", "again", "further", "then", "once", "here", "there",
+    "when", "where", "why", "how", "all", "any", "both", "each", "few",
+    "more", "most", "other", "some", "such", "no", "nor", "not", "only",
+    "own", "same", "than", "too", "very", "s", "t", "can", "will", "just",
+    "don", "should", "now", "is", "was", "were", "be", "been", "being",
+    "have", "has", "had", "having", "do", "does", "did", "doing", "would",
+    "could", "i", "me", "my", "myself", "we", "our", "ours", "you", "your",
+    "it", "its", "this", "that", "these", "those", "am", "are", "as", "by",
+    "which", "who", "whom", "also", "still", "even", "already", "since",
+    "because", "while", "one", "two", "get", "got", "like", "much", "many",
+    "trade", "trades", "price", "level", "back", "went", "come", "came",
+    "day", "time", "bit", "little", "pretty", "really", "definitely", "just",
+}
+
+WORD_RE = re.compile(r"[A-Za-z']{3,}")
 
 BREAKDOWN_COLUMNS = {
     "entry_model": "entry_model",
@@ -193,3 +214,36 @@ def rules_vs_result(conn: sqlite3.Connection) -> dict:
     for r in rows:
         groups[r["rules_followed"]].append(r)
     return {k: _row_stats(v) for k, v in groups.items()}
+
+
+def notes_feed(conn: sqlite3.Connection) -> list[dict]:
+    """Every 'Teachings/Learning Curve' note, most recent first, with just
+    enough trade context to read it as a running journal."""
+    rows = conn.execute(
+        """
+        SELECT id, date, trade_no, direction, session, entry_model, result,
+               r_result, trade_quality_grade, emotional_state_before, notes
+        FROM trades
+        WHERE notes IS NOT NULL AND TRIM(notes) != ''
+        ORDER BY date DESC, trade_no DESC
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def notes_keywords(conn: sqlite3.Connection, top_n: int = 30, min_count: int = 2) -> list[dict]:
+    """Simple word-frequency pass over the notes field — no AI required, so
+    this works even without an Anthropic API key configured. Meant as a quick
+    'what do I keep writing about' signal, not a substitute for the AI
+    Insights report's deeper reading of the same text."""
+    rows = conn.execute("SELECT notes FROM trades WHERE notes IS NOT NULL").fetchall()
+    counts: Counter = Counter()
+    for r in rows:
+        words = WORD_RE.findall(r["notes"].lower())
+        counts.update(w for w in words if w not in STOPWORDS)
+
+    return [
+        {"word": word, "count": count}
+        for word, count in counts.most_common(top_n)
+        if count >= min_count
+    ]

@@ -26,6 +26,8 @@ export const api = {
   breakdownColumns: () => request("/api/analytics/breakdown-columns"),
   confluences: (minCount = 3) => request(`/api/analytics/confluences?min_count=${minCount}`),
   rulesVsResult: () => request("/api/analytics/rules-vs-result"),
+  notesFeed: () => request("/api/analytics/notes-feed"),
+  notesKeywords: () => request("/api/analytics/notes-keywords"),
   chat: (message, history) =>
     request("/api/chat", { method: "POST", body: JSON.stringify({ message, history }) }),
   insightsReport: () => request("/api/insights/report", { method: "POST" }),

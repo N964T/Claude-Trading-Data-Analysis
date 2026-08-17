@@ -113,6 +113,24 @@ def get_rules_vs_result():
         conn.close()
 
 
+@app.get("/api/analytics/notes-feed")
+def get_notes_feed():
+    conn = get_connection()
+    try:
+        return {"notes": analytics.notes_feed(conn)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/analytics/notes-keywords")
+def get_notes_keywords():
+    conn = get_connection()
+    try:
+        return {"keywords": analytics.notes_keywords(conn)}
+    finally:
+        conn.close()
+
+
 class ChatRequest(BaseModel):
     message: str
     history: list[dict] = []
