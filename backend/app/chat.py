@@ -111,32 +111,53 @@ def run_query_tool(conn: sqlite3.Connection, sql: str) -> str:
         return json.dumps({"error": str(e)})
 
 
-def chat(conn: sqlite3.Connection, message: str, history: list[dict] | None = None) -> dict:
+def _missing_key_response() -> dict:
+    return {
+        "reply": (
+            "AI chat isn't configured yet — no ANTHROPIC_API_KEY is set on the server. "
+            "Add one to backend/.env (see README) and restart the backend to enable this."
+        ),
+        "tool_calls": [],
+        "error": "missing_api_key",
+    }
+
+
+def _run_agent_loop(
+    conn: sqlite3.Connection,
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int,
+    max_iterations: int,
+    timeout_reply: str,
+) -> dict:
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
-        return {
-            "reply": (
-                "AI chat isn't configured yet — no ANTHROPIC_API_KEY is set on the server. "
-                "Add one to backend/.env (see README) and restart the backend to enable this."
-            ),
-            "tool_calls": [],
-            "error": "missing_api_key",
-        }
+        return _missing_key_response()
 
     client = anthropic.Anthropic(api_key=api_key)
-    messages = list(history or [])
-    messages.append({"role": "user", "content": message})
-
     tool_call_log = []
 
-    for _ in range(MAX_TOOL_ITERATIONS):
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=2000,
-            system=SYSTEM_PROMPT,
-            tools=TOOLS,
-            messages=messages,
-        )
+    for _ in range(max_iterations):
+        try:
+            response = client.messages.create(
+                model=MODEL,
+                max_tokens=max_tokens,
+                system=system_prompt,
+                tools=TOOLS,
+                messages=messages,
+            )
+        except anthropic.AuthenticationError:
+            return {
+                "reply": "The ANTHROPIC_API_KEY on the server was rejected — double-check it's correct in backend/.env and restart the backend.",
+                "tool_calls": tool_call_log,
+                "error": "invalid_api_key",
+            }
+        except anthropic.APIError as e:
+            return {
+                "reply": f"The AI request failed: {e}",
+                "tool_calls": tool_call_log,
+                "error": "api_error",
+            }
 
         content_dicts = [block.model_dump() for block in response.content]
 
@@ -162,8 +183,79 @@ def chat(conn: sqlite3.Connection, message: str, history: list[dict] | None = No
             })
         messages.append({"role": "user", "content": tool_results})
 
-    return {
-        "reply": "I ran out of query attempts trying to answer that — try narrowing the question.",
-        "tool_calls": tool_call_log,
-        "messages": messages,
-    }
+    return {"reply": timeout_reply, "tool_calls": tool_call_log, "messages": messages}
+
+
+def chat(conn: sqlite3.Connection, message: str, history: list[dict] | None = None) -> dict:
+    messages = list(history or [])
+    messages.append({"role": "user", "content": message})
+    return _run_agent_loop(
+        conn,
+        messages,
+        system_prompt=SYSTEM_PROMPT,
+        max_tokens=2000,
+        max_iterations=MAX_TOOL_ITERATIONS,
+        timeout_reply="I ran out of query attempts trying to answer that — try narrowing the question.",
+    )
+
+
+INSIGHTS_SYSTEM_PROMPT = f"""You are a trading performance analyst embedded in a day trader's \
+personal journal app, writing a periodic insights report. You have exactly one source of truth: \
+this user's own SQLite trade journal, queried through the query_trades tool. Never use general \
+trading/market knowledge — every claim must trace back to a query you ran.
+
+Database schema:
+{SCHEMA_DESCRIPTION}
+
+Write the report in this plain-text markdown-lite format: "## " for section headers, "- " for \
+bullet points, "**text**" for emphasis, blank lines between paragraphs. No other markup.
+
+Cover these sections, in order:
+
+## Performance Overview
+Plain-language summary of win rate, total/average R, drawdown, and trend over time (executed
+'Live' trades only). State the actual numbers.
+
+## What's Working
+Concrete patterns backed by data — entry models, sessions, timeframes, confluences, or conditions
+with meaningfully better-than-average results. Cite sample sizes; flag anything under ~5 trades as
+a small sample rather than a proven edge.
+
+## What's Not Working
+Same, but for patterns dragging performance down — including any link between rules_followed='No'
+and results, and any entry model/session/emotional state that underperforms.
+
+## Lessons From Your Own Notes
+This is the important part: query the `notes` column (the "Teachings/Learning Curve" field the \
+trader writes after every trade) across ALL trades, read through it, and identify recurring \
+themes — mistakes, realizations, emotional patterns — that show up more than once. For each \
+recurring lesson: name it, say roughly how many times it appears, and cite 1-2 example trade \
+dates. Explicitly call out lessons that keep reappearing across many trades (a sign the trader \
+hasn't yet internalized them — worth flagging directly) versus ones mentioned once and never \
+again (successfully internalized). Quote short fragments from the notes where useful.
+
+## Focus For Next Trades
+2-4 specific, data-grounded suggestions — not generic trading advice — derived directly from the \
+patterns above.
+
+Be direct and specific, not encouraging fluff. This trader wants sharp, honest feedback.
+"""
+
+
+def generate_insights_report(conn: sqlite3.Connection) -> dict:
+    messages = [{
+        "role": "user",
+        "content": (
+            "Generate my full insights report now. Query whatever you need — overall stats, "
+            "breakdowns by entry model/session/emotion/rules-followed, and the full notes "
+            "column text across all trades for the Lessons section."
+        ),
+    }]
+    return _run_agent_loop(
+        conn,
+        messages,
+        system_prompt=INSIGHTS_SYSTEM_PROMPT,
+        max_tokens=4000,
+        max_iterations=10,
+        timeout_reply="Ran out of query attempts building the report — try again in a moment.",
+    )

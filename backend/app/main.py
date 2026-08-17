@@ -9,6 +9,7 @@ load_dotenv()
 
 from . import analytics
 from .chat import chat as run_chat
+from .chat import generate_insights_report
 from .database import get_connection, init_db
 from .importer import import_csv
 
@@ -122,5 +123,14 @@ def post_chat(req: ChatRequest):
     conn = get_connection()
     try:
         return run_chat(conn, req.message, req.history)
+    finally:
+        conn.close()
+
+
+@app.post("/api/insights/report")
+def post_insights_report():
+    conn = get_connection()
+    try:
+        return generate_insights_report(conn)
     finally:
         conn.close()

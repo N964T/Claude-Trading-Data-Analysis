@@ -10,6 +10,10 @@ const SUGGESTIONS = [
   "What mistakes keep showing up in my journal notes?",
 ];
 
+const INSIGHTS_HINT =
+  "Looking for a full written report instead of Q&A — including recurring lessons from your " +
+  "Teachings notes? Try the AI Insights tab.";
+
 export default function ChatPage({ hasData }) {
   const [messages, setMessages] = useState([]); // {role, text} for display
   const [history, setHistory] = useState([]); // raw API history for context
@@ -54,8 +58,11 @@ export default function ChatPage({ hasData }) {
       <div className="chat-messages" ref={scrollRef}>
         {messages.length === 0 && (
           <div style={{ color: "var(--text-secondary)", fontSize: 13.5, padding: "20px 6px" }}>
-            Ask anything about your trades. The assistant only answers from your own journal data —
-            it queries your database directly, it doesn't use outside trading knowledge.
+            <p style={{ marginTop: 0 }}>
+              Ask anything about your trades. The assistant only answers from your own journal
+              data — it queries your database directly, it doesn't use outside trading knowledge.
+            </p>
+            <p style={{ marginBottom: 0 }}>{INSIGHTS_HINT}</p>
           </div>
         )}
         {messages.map((m, i) => (

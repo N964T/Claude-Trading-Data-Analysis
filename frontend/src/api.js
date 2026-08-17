@@ -28,4 +28,5 @@ export const api = {
   rulesVsResult: () => request("/api/analytics/rules-vs-result"),
   chat: (message, history) =>
     request("/api/chat", { method: "POST", body: JSON.stringify({ message, history }) }),
+  insightsReport: () => request("/api/insights/report", { method: "POST" }),
 };

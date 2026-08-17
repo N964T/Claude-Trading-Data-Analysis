@@ -6,11 +6,13 @@ import BreakdownsPage from "./pages/BreakdownsPage";
 import TradesPage from "./pages/TradesPage";
 import ChatPage from "./pages/ChatPage";
 import ImportPage from "./pages/ImportPage";
+import InsightsPage from "./pages/InsightsPage";
 
 const TABS = [
   { key: "overview", label: "Overview", icon: "▤" },
   { key: "breakdowns", label: "Breakdowns", icon: "▦" },
   { key: "trades", label: "Trades", icon: "≡" },
+  { key: "insights", label: "AI Insights", icon: "★" },
   { key: "chat", label: "AI Chat", icon: "✧" },
   { key: "import", label: "Import Data", icon: "⬆" },
 ];
@@ -54,6 +56,7 @@ export default function App() {
           {tab === "overview" && <p>Your trading performance at a glance.</p>}
           {tab === "breakdowns" && <p>Slice performance by model, session, emotion, confluence, and more.</p>}
           {tab === "trades" && <p>Every trade in your journal, most recent first.</p>}
+          {tab === "insights" && <p>A written report on your performance and the lessons in your own notes.</p>}
           {tab === "chat" && <p>Ask questions — answered strictly from your own trade data.</p>}
           {tab === "import" && <p>Import or re-import your Notion trade journal export.</p>}
         </div>
@@ -65,6 +68,7 @@ export default function App() {
             {tab === "overview" && <OverviewPage hasData={hasData} />}
             {tab === "breakdowns" && <BreakdownsPage hasData={hasData} />}
             {tab === "trades" && <TradesPage hasData={hasData} />}
+            {tab === "insights" && <InsightsPage hasData={hasData} />}
             {tab === "chat" && <ChatPage hasData={hasData} />}
             {tab === "import" && <ImportPage onImported={refreshHasData} />}
           </>
